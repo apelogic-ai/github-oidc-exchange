@@ -73,7 +73,9 @@ presence does not by itself grant Task authority.
 
 Policy v5 preserves the existing exact semantics:
 
-- exact numeric repository owner and repository IDs;
+- exactly one repository locator: an exact numeric owner/repository ID pair,
+  a case-insensitive exact `repository: "owner/repository"`, or a
+  case-insensitive owner-wide `owner: "owner"`;
 - exact `subjects`, `events`, and `refs` selectors;
 - a required verified numeric actor mapping;
 - required validated email and canonical-user mapping; and
@@ -84,11 +86,14 @@ the existing v2 consumer.
 
 ## `steward-task-v3` under policy v6
 
-Policy v6 always requires a numeric repository owner ID. A repository rule
-uses either one numeric repository ID (the default) or `"*"` to admit every
-repository under that exact owner. Owner-wide and exact rules cannot overlap
-for the same owner. `subjects`, `events`, `refs`, `job_workflow_refs`, and
-`job_workflow_shas` are optional exact selectors on either rule type.
+Policy v6 requires exactly one repository locator: a numeric owner/repository
+ID pair, a case-insensitive exact `repository: "owner/repository"`, or a
+case-insensitive owner-wide `owner: "owner"`. A numeric rule may use `"*"` as
+its repository ID to admit every repository under that exact numeric owner.
+Name-based rules require a nonempty exact `events` selector; selectors remain
+optional for numeric rules. Owner-wide and exact rules cannot overlap when
+their configured identities make that overlap known. `subjects`, `refs`,
+`job_workflow_refs`, and `job_workflow_shas` are optional exact selectors.
 `actors`, `allowed_email_domains`, and `acting_group_prefix` form one optional
 all-or-none actor-compatibility bundle.
 
@@ -96,7 +101,7 @@ When a selector is present, Identity validates and enforces it. When
 these selectors are absent, Identity does not decide which
 workflow subjects, events, branches, tags, or pull requests may submit a run.
 When the actor compatibility bundle is absent, any positive canonical numeric
-actor from the admitted numeric repository can be authenticated without an
+actor from the admitted repository can be authenticated without an
 Identity actor authorization decision.
 
 The v3 token:

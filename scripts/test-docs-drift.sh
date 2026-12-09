@@ -95,7 +95,8 @@ jq -e '
   (."$defs".repository.required | index("refs")) and
   (."$defs".repository.oneOf | length == 3) and
   (."$defs".repository.properties | has("repository")) and
-  (."$defs".repository.properties | has("owner"))
+  (."$defs".repository.properties | has("owner")) and
+  (."$defs".repository.properties.repository.not.pattern == "(^|/)(?:\\.|\\.\\.)(?:/|$)")
 ' docs/policy-contract.schema.json >/dev/null
 jq -e '
   .required == ["version", "service_group", "repositories"] and
@@ -108,10 +109,15 @@ jq -e '
   (.oneOf | length == 2) and
   (.properties.repositories.items.properties.owner_id.pattern == "^[1-9][0-9]{0,19}$") and
   (.properties.repositories.items.properties.repository_id.oneOf[1].const == "*") and
+  (.properties.repositories.items.properties.repository.not.pattern == "(^|/)(?:\\.|\\.\\.)(?:/|$)") and
   (.properties.repositories.items.properties.job_workflow_refs["$ref"] == "#/$defs/workflowRefs") and
   (.properties.repositories.items.properties.job_workflow_shas["$ref"] == "#/$defs/gitSha1s") and
   (.properties.actors.patternProperties | has("^[1-9][0-9]{0,19}$"))
 ' docs/policy-contract-v6.schema.json >/dev/null
+jq -e '
+  (."$defs".githubPolicyV5Repository.properties.repository.not.pattern == "(^|/)(?:\\.|\\.\\.)(?:/|$)") and
+  (."$defs".githubPolicyV6Repository.properties.repository.not.pattern == "(^|/)(?:\\.|\\.\\.)(?:/|$)")
+' charts/github-oidc-exchange/values.schema.json >/dev/null
 jq -e '
   .identity_contract == "steward-task-v3" and
   .sub == "github-actions:actor:12345" and
@@ -163,6 +169,12 @@ grep -Fq -- '--entrypoint /usr/local/bin/keyring-tool' docs/quickstart.md
 for expected in 'static verifier' 'mounted JWKS' 'before Identity activates' \
   'Identity does not call'; do
   grep -Fq "$expected" docs/installation.md docs/consumer-contract-v1.md
+done
+for expected in \
+  'exact `repository: "owner/repository"`' \
+  'owner-wide `owner: "owner"`' \
+  'Name-based rules require a nonempty exact `events` selector'; do
+  grep -Fq "$expected" docs/consumer-contract-v1.md
 done
 
 for document in README.md docs/installation.md docs/integration.md \

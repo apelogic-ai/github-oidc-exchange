@@ -35,7 +35,8 @@
           },
           "repository": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
+            "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$",
+            "not": {"pattern": "(^|/)(?:\\.|\\.\\.)(?:/|$)"}
           },
           "owner": {
             "type": "string",

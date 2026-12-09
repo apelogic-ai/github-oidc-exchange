@@ -216,6 +216,23 @@ fn policy_schema_accepts(
     Ok(validator.is_valid(value))
 }
 
+fn embedded_policy_schema_accepts(
+    definition: &str,
+    value: &serde_json::Value,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let chart_schema: serde_json::Value =
+        serde_json::from_slice(&fs::read("charts/github-oidc-exchange/values.schema.json")?)?;
+    let schema = serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$ref": format!("#/$defs/{definition}"),
+        "$defs": chart_schema
+            .get("$defs")
+            .ok_or("chart values schema must define $defs")?,
+    });
+    let validator = jsonschema::validator_for(&schema)?;
+    Ok(validator.is_valid(value))
+}
+
 #[test]
 fn task_only_policy_ignores_workflow_paths_and_never_grants_former_bootstrap_authority()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -745,6 +762,54 @@ fn name_locators_are_exclusive_bounded_and_unambiguous() -> Result<(), Box<dyn s
         runtime_overlap.authorize(&claims()),
         Err(PolicyError::Unauthorized)
     );
+    Ok(())
+}
+
+#[test]
+fn name_locator_schemas_and_runtime_reject_dot_components() -> Result<(), Box<dyn std::error::Error>>
+{
+    for (configured, schema, chart_definition) in [
+        (
+            policy(),
+            "docs/policy-contract.schema.json",
+            "githubPolicyV5",
+        ),
+        (
+            source_auth_policy(),
+            "docs/policy-contract-v6.schema.json",
+            "githubPolicyV6",
+        ),
+    ] {
+        for repository in ["./steward-run", "apelogic-ai/.."] {
+            let mut invalid = configured.clone();
+            let rule = &mut invalid.repositories[0];
+            rule.owner_id.clear();
+            rule.repository_id.clear();
+            rule.repository = Some(repository.to_owned());
+            rule.owner = None;
+            rule.events = Some(vec!["workflow_dispatch".to_owned()]);
+            let value = serde_json::to_value(&invalid)?;
+
+            assert!(invalid.validate().is_err());
+            assert!(!policy_schema_accepts(schema, &value)?);
+            assert!(!embedded_policy_schema_accepts(chart_definition, &value)?);
+        }
+
+        for owner in [".", ".."] {
+            let mut invalid = configured.clone();
+            let rule = &mut invalid.repositories[0];
+            rule.owner_id.clear();
+            rule.repository_id.clear();
+            rule.repository = None;
+            rule.owner = Some(owner.to_owned());
+            rule.events = Some(vec!["workflow_dispatch".to_owned()]);
+            let value = serde_json::to_value(&invalid)?;
+
+            assert!(invalid.validate().is_err());
+            assert!(!policy_schema_accepts(schema, &value)?);
+            assert!(!embedded_policy_schema_accepts(chart_definition, &value)?);
+        }
+    }
     Ok(())
 }
 
