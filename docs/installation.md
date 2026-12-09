@@ -220,13 +220,18 @@ storage. The chart's fixed output audiences are `steward-task-api` and, when
 enabled, `openshell-api`.
 
 The default v5 path requires exact subjects, events, refs, and verified actor
-mappings. The v6 path always binds a signed numeric owner ID and either one
-signed numeric repository ID or an explicit owner-wide `repository_id: "*"`
+mappings. Both policies accept exactly one locator per entry: the existing
+numeric ID pair, case-insensitive `repository: "owner/repo"`, or
+case-insensitive `owner: "org"`. Name-based entries require nonempty `events`.
+Policy v6 also supports an explicit numeric owner-wide `repository_id: "*"`
 rule. Per-repository rules remain the default. `subjects`, `events`, `refs`,
 `job_workflow_refs`, and `job_workflow_shas` are independent optional exact
 selectors. Owner-wide and exact repository rules cannot coexist for the same
 owner. Regardless of rule scope, provenance records the concrete signed
 `repository_id`.
+Deploy a release containing name-based locator support before adding
+`repository` or `owner` fields to a policy ConfigMap. Older releases reject
+those fields as unknown instead of widening access.
 `actors`, `allowed_email_domains`, and `acting_group_prefix` are optional only
 as one complete compatibility bundle. Without that bundle, Identity emits no
 legacy email or group claims. It still validates the shape and consistency of

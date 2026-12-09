@@ -211,6 +211,8 @@ fn github_policy() -> Policy {
         repositories: vec![RepositoryPolicy {
             owner_id: "1".to_owned(),
             repository_id: "2".to_owned(),
+            repository: None,
+            owner: None,
             subjects: Some(vec![GITHUB_SUBJECT.to_owned()]),
             events: Some(vec!["workflow_dispatch".to_owned()]),
             refs: Some(vec!["refs/heads/main".to_owned()]),
@@ -270,6 +272,7 @@ fn github_assertion(key: &EncodingKey, jti: &str) -> Result<String, Box<dyn std:
         "actor_id": "3",
         "actor": "operator",
         "repository": "example-org/example-repo",
+        "repository_owner": "example-org",
         "repository_id": "2",
         "repository_owner_id": "1",
         "sha": GITHUB_SHA,

@@ -5,6 +5,14 @@
     {
       "owner_id": "100001",
       "repository_id": "200001"
+    },
+    {
+      "repository": "example-org/example-repo",
+      "events": ["workflow_dispatch"]
+    },
+    {
+      "owner": "another-example-org",
+      "events": ["workflow_dispatch"]
     }
   ]
 }

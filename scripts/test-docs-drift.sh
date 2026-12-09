@@ -84,21 +84,27 @@ jq -e '
   .providers[0].bindings[0].task.owner_canonical_user_id
 ' docs/oidc-policy-contract.example.json >/dev/null
 
-# v5 remains strict; v6 requires only the repository boundary and represents
-# actor compatibility dependencies in the schema.
+# v5 remains strict; both versions require exactly one repository locator,
+# name locators require events, and v6 represents actor compatibility
+# dependencies in the schema.
 jq -e '
   (.required | index("actors")) and
   (.properties.repositories.items["$ref"] == "#/$defs/repository") and
   (."$defs".repository.required | index("subjects")) and
   (."$defs".repository.required | index("events")) and
-  (."$defs".repository.required | index("refs"))
+  (."$defs".repository.required | index("refs")) and
+  (."$defs".repository.oneOf | length == 3) and
+  (."$defs".repository.properties | has("repository")) and
+  (."$defs".repository.properties | has("owner"))
 ' docs/policy-contract.schema.json >/dev/null
 jq -e '
   .required == ["version", "service_group", "repositories"] and
-  .properties.repositories.items.required == ["owner_id", "repository_id"] and
-  (.properties.repositories.items.required | index("subjects") | not) and
-  (.properties.repositories.items.required | index("events") | not) and
-  (.properties.repositories.items.required | index("refs") | not) and
+  (.properties.repositories.items | has("required") | not) and
+  (.properties.repositories.items.oneOf | length == 3) and
+  (.properties.repositories.items.oneOf[1].required | index("repository")) and
+  (.properties.repositories.items.oneOf[1].required | index("events")) and
+  (.properties.repositories.items.oneOf[2].required | index("owner")) and
+  (.properties.repositories.items.oneOf[2].required | index("events")) and
   (.oneOf | length == 2) and
   (.properties.repositories.items.properties.owner_id.pattern == "^[1-9][0-9]{0,19}$") and
   (.properties.repositories.items.properties.repository_id.oneOf[1].const == "*") and

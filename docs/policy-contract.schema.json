@@ -52,8 +52,6 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "owner_id",
-        "repository_id",
         "subjects",
         "events",
         "refs"
@@ -61,10 +59,47 @@
       "properties": {
         "owner_id": {"type": "string", "pattern": "^[0-9]+$"},
         "repository_id": {"type": "string", "pattern": "^[0-9]+$"},
+        "repository": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9_.-]+$",
+          "not": {"enum": [".", ".."]}
+        },
         "subjects": {"$ref": "#/$defs/nonEmptyUniqueStrings"},
         "events": {"$ref": "#/$defs/nonEmptyUniqueStrings"},
         "refs": {"$ref": "#/$defs/nonEmptyUniqueStrings"}
-      }
+      },
+      "oneOf": [
+        {
+          "required": ["owner_id", "repository_id"],
+          "not": {"anyOf": [{"required": ["repository"]}, {"required": ["owner"]}]}
+        },
+        {
+          "required": ["repository"],
+          "not": {
+            "anyOf": [
+              {"required": ["owner_id"]},
+              {"required": ["repository_id"]},
+              {"required": ["owner"]}
+            ]
+          }
+        },
+        {
+          "required": ["owner"],
+          "not": {
+            "anyOf": [
+              {"required": ["owner_id"]},
+              {"required": ["repository_id"]},
+              {"required": ["repository"]}
+            ]
+          }
+        }
+      ]
     },
     "actor": {
       "type": "object",

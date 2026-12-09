@@ -24,8 +24,8 @@ Release 0.7.7 supports two GitHub policy/token paths:
 
 | Policy | Activation | Identity decision | Issued contract |
 | --- | --- | --- | --- |
-| `github-oidc-exchange.apelogic.io/v5` | Default and upgrade-safe | Exact subject, event, ref, and mapped numeric actor, plus numeric owner/repository IDs | `steward-task-v2`, unchanged |
-| `github-oidc-exchange.apelogic.io/v6` | Explicit opt-in | Numeric owner/repository IDs plus only the optional selectors that are present | `steward-task-v3` |
+| `github-oidc-exchange.apelogic.io/v5` | Default and upgrade-safe | Exact subject, event, ref, and mapped numeric actor, plus one repository locator | `steward-task-v2`, unchanged |
+| `github-oidc-exchange.apelogic.io/v6` | Explicit opt-in | One repository locator plus only the optional selectors that are present | `steward-task-v3` |
 
 The chart defaults to v5. Upgrading the 0.7.7 application while retaining the
 existing v5 ConfigMap therefore preserves the v5 authorization decisions and
@@ -49,7 +49,14 @@ user binding and Task authority. Identity has no runtime dependency on Steward
 and does not query Steward users, policies, or Tasks; Steward is a downstream
 verifier of the issued contract.
 
-Policy v6 may set `repository_id` to `"*"` for one numeric `owner_id`. That
+Both policies accept an exact immutable numeric ID pair or a case-insensitive
+`repository: "owner/repo"` locator. They also accept a case-insensitive
+`owner: "org"` locator for every repository whose verified GitHub
+`repository_owner` claim names that owner. Name-based rules require a nonempty
+`events` selector. A rule contains exactly one locator, and exact repository
+names cannot overlap an owner-name rule for the same owner.
+
+Policy v6 may also set `repository_id` to `"*"` for one numeric `owner_id`. That
 explicit rule admits repositories owned by that immutable owner while still
 enforcing every configured subject, event, ref, reusable-workflow ref, and
 reusable-workflow SHA selector. Per-repository numeric IDs remain the default,
@@ -71,7 +78,7 @@ provenance.
 | Surface | Current status |
 | --- | --- |
 | Application and OCI Helm chart | `0.7.7` together; Kubernetes >=1.32; `linux/amd64` and `linux/arm64`. |
-| GitHub input | GitHub RS256 assertion; exact configured input audience; immutable numeric owner/repository boundary; short freshness; replay protection; internally consistent signed provenance. |
+| GitHub input | GitHub RS256 assertion; exact configured input audience; configured ID, repository-name, or owner-name boundary; short freshness; replay protection; internally consistent signed name and numeric provenance. |
 | GitHub output | ES256; `aud=["steward-task-api"]`; 120-second TTL; `steward-task-v2` for v5 or `steward-task-v3` for v6. |
 | Generic OIDC exchange | Off by default; exact HTTPS issuer, audience, and claim bindings; RS256 source assertions; ES256 pure-service `steward-task-v2` output. Jenkins uses OIDC, never an API key. |
 | Workload exchange | Off by default; internal HTTPS port 8443; exact TokenReview audience and service-account policy; RS256 `openshell-workload-v1` or ES256 pure-service `steward-task-v2`, selected only by the binding. |

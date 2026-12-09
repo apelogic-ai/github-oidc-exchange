@@ -9,6 +9,12 @@ signatures, and public-registry attestations.
 
 ## [Unreleased]
 
+### Added
+
+- Allow GitHub policy entries to select an exact repository or whole owner by
+  verified, case-insensitive name while preserving existing numeric locators,
+  required event boundaries, and concrete numeric source provenance.
+
 ## [0.7.7] - 2026-10-26
 
 ### Added
