@@ -9,6 +9,11 @@ signatures, and public-registry attestations.
 
 ## [Unreleased]
 
+### Fixed
+
+- Allow overlapping GitHub repository policy rules and authorize a request
+  when any matching rule passes all its configured selectors.
+
 ## [0.7.8] - 2026-12-08
 
 ### Added

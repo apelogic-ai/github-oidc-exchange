@@ -93,8 +93,8 @@ ID pair, a case-insensitive exact `repository: "owner/repository"`, or a
 case-insensitive owner-wide `owner: "owner"`. A numeric rule may use `"*"` as
 its repository ID to admit every repository under that exact numeric owner.
 Name-based rules require a nonempty exact `events` selector; selectors remain
-optional for numeric rules. Owner-wide and exact rules cannot overlap when
-their configured identities make that overlap known. `subjects`, `refs`,
+optional for numeric rules. Rules may overlap; authorization succeeds when any
+matching rule passes all its configured selectors. `subjects`, `refs`,
 `job_workflow_refs`, and `job_workflow_shas` are optional exact selectors.
 `actors`, `allowed_email_domains`, and `acting_group_prefix` form one optional
 all-or-none actor-compatibility bundle.

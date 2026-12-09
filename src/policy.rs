@@ -160,23 +160,16 @@ impl Policy {
             .ok_or_else(|| invalid("actors must be non-empty in policy v5"))?;
         validate_actors(actors, Some(allowed_email_domains), false)?;
 
-        let mut repository_rules = HashSet::new();
-        let mut repository_names = HashSet::new();
-        let mut owner_names = HashSet::new();
         for repository in &self.repositories {
-            let locator = validate_repository_locator(repository, false)?;
-            reject_ambiguous_name_locator(&locator, &mut repository_names, &mut owner_names)?;
+            validate_repository_locator(repository, false)?;
             if repository.job_workflow_refs.is_some() || repository.job_workflow_shas.is_some() {
                 return Err(invalid(
                     "job workflow selectors are supported only by policy v6",
                 ));
             }
             let subjects = required_selector("subjects", &repository.subjects)?;
-            let events = required_selector("events", &repository.events)?;
-            let refs = required_selector("refs", &repository.refs)?;
-            if !repository_rules.insert((locator.key(), subjects, events, refs)) {
-                return Err(invalid("duplicate repository authorization rule"));
-            }
+            required_selector("events", &repository.events)?;
+            required_selector("refs", &repository.refs)?;
             validate_subjects(subjects)?;
         }
         Ok(())
@@ -214,38 +207,13 @@ impl Policy {
             }
         }
 
-        let mut repository_ids = HashSet::new();
-        let mut owner_scopes = HashSet::new();
-        let mut repository_names = HashSet::new();
-        let mut owner_names = HashSet::new();
         for repository in &self.repositories {
             let locator = validate_repository_locator(repository, true)?;
-            match &locator {
-                RepositoryLocator::Ids {
-                    owner_id,
-                    repository_id,
-                } => {
-                    let ambiguous = if *repository_id == "*" {
-                        !owner_scopes.insert(*owner_id)
-                            || repository_ids
-                                .iter()
-                                .any(|(configured_owner, _)| *configured_owner == *owner_id)
-                    } else {
-                        owner_scopes.contains(owner_id)
-                            || !repository_ids.insert((*owner_id, *repository_id))
-                    };
-                    if ambiguous {
-                        return Err(invalid("duplicate or ambiguous repository rule"));
-                    }
-                }
-                RepositoryLocator::Repository(_) | RepositoryLocator::Owner(_) => {
-                    reject_ambiguous_name_locator(
-                        &locator,
-                        &mut repository_names,
-                        &mut owner_names,
-                    )?;
-                    required_selector("events", &repository.events)?;
-                }
+            if matches!(
+                locator,
+                RepositoryLocator::Repository(_) | RepositoryLocator::Owner(_)
+            ) {
+                required_selector("events", &repository.events)?;
             }
             if let Some(subjects) = repository.subjects.as_deref() {
                 require_values("subjects", subjects)?;
@@ -276,14 +244,13 @@ impl Policy {
             .and_then(|actors| actors.get(&claims.actor_id))
             .filter(|actor| actor.verified)
             .ok_or(PolicyError::Unauthorized)?;
-        let mut matching_rules = self.repositories.iter().filter(|repository| {
+        let authorized = self.repositories.iter().any(|repository| {
             repository_matches(repository, claims, false)
                 && selector_matches(&repository.subjects, &claims.sub)
                 && selector_matches(&repository.events, &claims.event_name)
                 && selector_matches(&repository.refs, &claims.git_ref)
         });
-        let _repository = matching_rules.next().ok_or(PolicyError::Unauthorized)?;
-        if matching_rules.next().is_some() {
+        if !authorized {
             return Err(PolicyError::Unauthorized);
         }
         let mut groups = vec![
@@ -316,7 +283,7 @@ impl Policy {
         if !numeric_identifier(&claims.actor_id) {
             return Err(PolicyError::Unauthorized);
         }
-        let mut matching_rules = self.repositories.iter().filter(|repository| {
+        let authorized = self.repositories.iter().any(|repository| {
             repository_matches(repository, claims, true)
                 && optional_selector_matches(&repository.subjects, &claims.sub)
                 && optional_selector_matches(&repository.events, &claims.event_name)
@@ -330,8 +297,7 @@ impl Policy {
                     &claims.job_workflow_sha,
                 )
         });
-        let _repository = matching_rules.next().ok_or(PolicyError::Unauthorized)?;
-        if matching_rules.next().is_some() {
+        if !authorized {
             return Err(PolicyError::Unauthorized);
         }
 
@@ -398,21 +364,6 @@ enum RepositoryLocator<'a> {
     Owner(&'a str),
 }
 
-impl RepositoryLocator<'_> {
-    fn key(&self) -> String {
-        match self {
-            Self::Ids {
-                owner_id,
-                repository_id,
-            } => format!("ids:{owner_id}/{repository_id}"),
-            Self::Repository(repository) => {
-                format!("repository:{}", repository.to_ascii_lowercase())
-            }
-            Self::Owner(owner) => format!("owner:{}", owner.to_ascii_lowercase()),
-        }
-    }
-}
-
 fn validate_repository_locator(
     repository: &RepositoryPolicy,
     bounded: bool,
@@ -458,36 +409,6 @@ fn validate_repository_locator(
         owner_id: &repository.owner_id,
         repository_id: &repository.repository_id,
     })
-}
-
-fn reject_ambiguous_name_locator(
-    locator: &RepositoryLocator<'_>,
-    repository_names: &mut HashSet<String>,
-    owner_names: &mut HashSet<String>,
-) -> Result<(), PolicyError> {
-    let ambiguous = match locator {
-        RepositoryLocator::Ids { .. } => false,
-        RepositoryLocator::Repository(repository) => {
-            let canonical = repository.to_ascii_lowercase();
-            let owner = canonical
-                .split_once('/')
-                .map(|(owner, _)| owner)
-                .unwrap_or_default();
-            owner_names.contains(owner) || !repository_names.insert(canonical)
-        }
-        RepositoryLocator::Owner(owner) => {
-            let canonical = owner.to_ascii_lowercase();
-            !owner_names.insert(canonical.clone())
-                || repository_names
-                    .iter()
-                    .any(|repository| repository.starts_with(&format!("{canonical}/")))
-        }
-    };
-    if ambiguous {
-        Err(invalid("duplicate or ambiguous repository rule"))
-    } else {
-        Ok(())
-    }
 }
 
 fn repository_matches(

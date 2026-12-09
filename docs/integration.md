@@ -181,13 +181,14 @@ locator: the existing numeric ID pair, a case-insensitive
 `repository: "owner/repo"`, or a case-insensitive `owner: "org"`. Both
 name-based forms require nonempty `events`. To deliberately admit every
 repository under one immutable numeric owner, retain its numeric `owner_id`
-and set `repository_id` to `"*"`. Do not combine either owner-wide form with
-an exact rule for the same known owner. Omitted actors or other selectors mean
-Identity does not choose which actors, branches, tags, pull requests, events,
-or workflow subjects may submit. Signed provenance is still checked and
-preserves the concrete repository ID. This wider trust boundary includes
-repositories created after the policy was deployed; use exact repository IDs
-unless that behavior is intended.
+and set `repository_id` to `"*"`. Owner-wide and exact rules may overlap;
+authorization succeeds when any matching rule passes all its configured
+selectors. Omitted actors or other selectors mean Identity does not choose
+which actors, branches, tags, pull requests, events, or workflow subjects may
+submit. Signed provenance is still checked and preserves the concrete
+repository ID. This wider trust boundary includes repositories created after
+the policy was deployed; use exact repository IDs unless that behavior is
+intended.
 
 For example, these name-based entries admit one repository and one different
 organization while retaining an event boundary:
