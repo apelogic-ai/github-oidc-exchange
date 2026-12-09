@@ -781,6 +781,15 @@ fn overlapping_repository_rules_authorize_when_any_rule_allows()
             Err(PolicyError::Unauthorized)
         );
 
+        let mut mixed_selectors = configured.clone();
+        mixed_selectors.repositories[0].subjects =
+            Some(vec!["repo:unused/example:ref:refs/heads/main".to_owned()]);
+        assert_eq!(
+            mixed_selectors.authorize(&claims()),
+            Err(PolicyError::Unauthorized),
+            "selectors from overlapping rules must not combine"
+        );
+
         let mut duplicate = configured.clone();
         duplicate
             .repositories
