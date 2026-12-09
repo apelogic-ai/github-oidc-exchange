@@ -1,7 +1,7 @@
-# Installation guide — github-oidc-exchange 0.7.7
+# Installation guide — github-oidc-exchange 0.7.8
 
-This is the canonical operator guide for application **0.7.7**, Helm chart
-**0.7.7**, and the [Identity consumer contracts](consumer-contract-v1.md).
+This is the canonical operator guide for application **0.7.8**, Helm chart
+**0.7.8**, and the [Identity consumer contracts](consumer-contract-v1.md).
 It installs Identity in an operator-owned Kubernetes cluster from fork-owned
 artifacts. No ApeLogic account, cloud credential, external secret controller,
 GitHub OAuth App, or database is required. The baseline exchanges GitHub
@@ -22,11 +22,11 @@ the [baseline quickstart](quickstart.md), then return here for operations and
 optional features. Use the [integration guide](integration.md) for claim
 observation, exchange smoke, and Steward integration.
 
-Application 0.7.7 supports `github-oidc-exchange.apelogic.io/v5` and
+Application 0.7.8 supports `github-oidc-exchange.apelogic.io/v5` and
 `github-oidc-exchange.apelogic.io/v6`. The chart defaults to v5 and an existing
 v5 ConfigMap, preserving `steward-task-v2` behavior. Policy v6 is an explicit
 opt-in that issues `steward-task-v3`; activate it with a separately named
-ConfigMap using the [0.7.7 upgrade procedure](upgrade-v0.7.7.md).
+ConfigMap using the [0.7.8 upgrade procedure](upgrade-v0.7.8.md).
 Existing older installations must first follow their version-specific guides.
 
 ## Prerequisites and decisions
@@ -124,7 +124,7 @@ visibility separately. For another operator-owned OCI registry, authenticate
 with that registry's own account and run a native single-architecture build:
 
 ```sh
-export IDENTITY_VERSION=0.7.7
+export IDENTITY_VERSION=0.7.8
 export IDENTITY_IMAGE_REPO=registry.example.org/team/github-oidc-exchange
 export IDENTITY_CHART_REPO=registry.example.org/team/charts/github-oidc-exchange
 # Match the builder host: linux/amd64 on x86-64 or linux/arm64 on ARM64.
@@ -252,7 +252,7 @@ cargo run --locked --bin keyring-tool -- generate-es256 \
 cargo run --locked --bin keyring-tool -- validate-es256 ./private/issuer-keyring.json
 ```
 
-When consuming the 0.7.7 or later release artifacts, download the policy files
+When consuming the 0.7.8 or later release artifacts, download the policy files
 above and run the same operations from the verified image digest. Run as the
 invoking host user so atomic mode-0600 output on the private bind mount is not
 owned by a container-only UID:
@@ -546,13 +546,13 @@ helm --kubeconfig "$IDENTITY_KUBECONFIG" --kube-context "$IDENTITY_CONTEXT" \
 ```
 
 Validate discovery/JWKS and a fresh exchange again. There is no database
-migration; keep the same namespace to preserve replay Leases. A 0.7.7
+migration; keep the same namespace to preserve replay Leases. A 0.7.8
 application upgrade that retains v5 is safe to roll back normally. After v6
 activation, an older binary cannot read v6: roll back the chart/application
 and all three policy-selection values together to the retained v5 object.
 Never perform an image-only rollback while v6 remains mounted. The exact
 preflight, activation, and rollback sequence is in the
-[0.7.7 upgrade guide](upgrade-v0.7.7.md).
+[0.7.8 upgrade guide](upgrade-v0.7.8.md).
 
 ### Enable optional generic OIDC exchange
 
@@ -822,7 +822,7 @@ or raw authorization headers in evidence. Set `set +x` in token-handling jobs.
 | Discovery/JWKS | Fetch both metadata documents, require them to be equal, and require exact issuer/JWKS/exchange URLs, exact `github_oidc_audience`, both entries in `identity_contracts_supported`, and both entries in `policy_versions_supported`; fetch JWKS and require an ES256 EC key. | Predicates pass; metadata contains no policy contents, identity mappings, or key material. Record only public `kid` values. |
 | Real admitted GitHub OIDC | From an admitted repository job with `id-token: write`, request a fresh assertion using the discovered audience; POST it as Bearer to `/v1/exchange`, save the response mode 0600, and verify status 200, `token_type=Bearer`, `expires_in=120`, signature, issuer, audience, selected contract, and source provenance. | v5 yields unchanged `steward-task-v2`; minimal v6 yields `steward-task-v3` with `actor_login` and no `email`, `email_verified`, or `groups`. The optional complete compatibility bundle yields all three legacy identity claims together. Replay returns 401. |
 | Generic OIDC enabled | From an exactly bound issuer identity, POST a fresh RS256 assertion to `/v1/oidc/exchange`; repeat with an unbound or foreign identity, replayed `jti`/derived key, expired assertion, and wrong audience. | Admitted assertion returns ES256 `steward-task-v2` for `steward-task-api` with only bound service/canonical/task-owner groups. Refusals return 401; unavailable provider keys return 503. No API key is accepted. |
-| Negative GitHub admission | With fresh signed assertions, test wrong issuer/audience/signature/algorithm/key ID, expired/not-yet-valid times, malformed actor ID, wrong numeric owner/repository IDs, inconsistent provenance, and replay. Under v5 also test subject/event/ref/actor. Under v6 test only optional selectors that are present. | Each applicable denial returns 401. A 503 is dependency failure, not denial evidence. Omitted v6 selectors deliberately do not reject that dimension. |
+| Negative GitHub admission | With fresh signed assertions, test wrong issuer/audience/signature/algorithm/key ID, expired/not-yet-valid times, malformed actor ID, wrong configured numeric owner/repository IDs or repository/owner name, inconsistent provenance, and replay. Under v5 also test subject/event/ref/actor. Under v6 test only optional selectors that are present. | Each applicable denial returns 401. A 503 is dependency failure, not denial evidence. Omitted v6 selectors deliberately do not reject that dimension. |
 | Key rotation | Perform add/activate/rollback/retire sequence above; compare only public JWKS `kid`s and new token header `kid` in private test tooling. | Overlap publishes both keys, activation changes signer, rollback can select old signer while both verify, retirement occurs only after token TTL plus skew and consumer refresh. |
 | Workload enabled | From an admitted caller Pod with a projected token for exact `inputAudience` and mounted public CA, POST empty body to internal `:8443/v1/workload/exchange`; verify the policy-selected output signature, issuer, audience, and claims with JWKS. Repeat with wrong projected audience, an expired or replayed projected token, and an unmapped service account; verify TLS with wrong CA fails. | OpenShell binding: 200/RS256/`openshell-workload-v1`. Task binding: 200/ES256/`steward-task-v2`, fixed `steward-task-api`, pure-service owner groups, no acting user. Refusals return 401; wrong CA/SAN fails TLS. TokenReview permission `yes`; port 8443 unreachable from nonselected Pods. |
 | Workload disabled | `bash scripts/test-chart.sh` plus live Service/RBAC inspection. | No workload port, TokenReview RBAC, RSA/TLS mount, or RSA JWKS key. |

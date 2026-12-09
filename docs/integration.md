@@ -1,4 +1,4 @@
-# Integration guide — github-oidc-exchange 0.7.7
+# Integration guide — github-oidc-exchange 0.7.8
 
 This guide connects GitHub Actions to Identity and then to Steward through
 steward-run. It complements the [quickstart](quickstart.md),
@@ -245,7 +245,7 @@ rolloutRevisions:
 ```
 
 Do not modify or delete the v5 ConfigMap. Follow the
-[0.7.7 upgrade guide](upgrade-v0.7.7.md) for preflight and atomic rollback.
+[0.7.8 upgrade guide](upgrade-v0.7.8.md) for preflight and atomic rollback.
 
 ## 4. Prove exchange behavior
 
@@ -269,11 +269,12 @@ jobs:
 ```
 
 Use a fresh assertion for each negative case. Both policies must reject a
-wrong issuer, wrong audience, wrong numeric owner/repository pair, malformed
-provenance, invalid signature/key/algorithm, expired assertion, and replayed
-`jti`. For v5, also prove disallowed subject/event/ref and unmapped actor are
-rejected. For v6, test only the optional selectors actually configured; an
-omitted selector intentionally does not restrict that dimension.
+wrong issuer, wrong audience, wrong configured numeric owner/repository pair
+or repository/owner name, malformed provenance, invalid
+signature/key/algorithm, expired assertion, and replayed `jti`. For v5, also
+prove disallowed subject/event/ref and unmapped actor are rejected. For v6,
+test only the optional selectors actually configured; an omitted selector
+intentionally does not restrict that dimension.
 
 Treat 503 as dependency failure, not admission denial. Do not edit JWTs as a
 substitute for real signed test cases and never upload response bodies.
