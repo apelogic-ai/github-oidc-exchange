@@ -9,6 +9,8 @@ signatures, and public-registry attestations.
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-08
+
 ### Fixed
 
 - Allow overlapping GitHub repository policy rules and authorize a request
@@ -413,7 +415,8 @@ signatures, and public-registry attestations.
   short-lived EKS-compatible ES256 token issuance.
 - Added signed image/chart release validation with immutable artifact digests.
 
-[Unreleased]: https://github.com/apelogic-ai/github-oidc-exchange/compare/v0.7.8...HEAD
+[Unreleased]: https://github.com/apelogic-ai/github-oidc-exchange/compare/v0.7.9...HEAD
+[0.7.9]: https://github.com/apelogic-ai/github-oidc-exchange/compare/v0.7.8...v0.7.9
 [0.7.8]: https://github.com/apelogic-ai/github-oidc-exchange/compare/v0.7.7...v0.7.8
 [0.7.7]: https://github.com/apelogic-ai/github-oidc-exchange/compare/v0.7.6...v0.7.7
 [0.7.6]: https://github.com/apelogic-ai/github-oidc-exchange/compare/v0.7.5...v0.7.6
