@@ -137,6 +137,8 @@ fn policy() -> Policy {
         repositories: vec![RepositoryPolicy {
             owner_id: "227278099".to_owned(),
             repository_id: "1320906141".to_owned(),
+            repository: None,
+            owner: None,
             subjects: Some(vec![SUBJECT.to_owned()]),
             events: Some(vec!["workflow_dispatch".to_owned()]),
             refs: Some(vec!["refs/heads/main".to_owned()]),
@@ -163,6 +165,8 @@ fn source_auth_policy() -> Policy {
         repositories: vec![RepositoryPolicy {
             owner_id: "227278099".to_owned(),
             repository_id: "1320906141".to_owned(),
+            repository: None,
+            owner: None,
             subjects: None,
             events: None,
             refs: None,
@@ -208,6 +212,23 @@ fn policy_schema_accepts(
     value: &serde_json::Value,
 ) -> Result<bool, Box<dyn std::error::Error>> {
     let schema: serde_json::Value = serde_json::from_slice(&fs::read(schema_path)?)?;
+    let validator = jsonschema::validator_for(&schema)?;
+    Ok(validator.is_valid(value))
+}
+
+fn embedded_policy_schema_accepts(
+    definition: &str,
+    value: &serde_json::Value,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let chart_schema: serde_json::Value =
+        serde_json::from_slice(&fs::read("charts/github-oidc-exchange/values.schema.json")?)?;
+    let schema = serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$ref": format!("#/$defs/{definition}"),
+        "$defs": chart_schema
+            .get("$defs")
+            .ok_or("chart values schema must define $defs")?,
+    });
     let validator = jsonschema::validator_for(&schema)?;
     Ok(validator.is_valid(value))
 }
@@ -275,6 +296,7 @@ fn claims() -> GitHubClaims {
         actor_id: "12345".to_owned(),
         actor: ACTOR.to_owned(),
         repository: REPOSITORY.to_owned(),
+        repository_owner: "apelogic-ai".to_owned(),
         repository_id: "1320906141".to_owned(),
         repository_owner_id: "227278099".to_owned(),
         sha: TRIGGERED_SHA.to_owned(),
@@ -483,6 +505,7 @@ async fn github_assertions_require_every_source_provenance_claim()
         "event_name",
         "ref",
         "repository",
+        "repository_owner",
         "sha",
         "run_id",
         "run_attempt",
@@ -539,6 +562,7 @@ async fn malformed_source_provenance_claims_fail_closed() -> Result<(), Box<dyn 
         ("repository", "./example-repo"),
         ("repository", "example-org/.."),
         ("repository", "example-org/."),
+        ("repository_owner", "example org"),
         ("repository_id", "example-repo"),
         ("repository_owner_id", "example-org"),
         ("sha", "0123456789ABCDEF0123456789ABCDEF01234567"),
@@ -563,6 +587,228 @@ async fn malformed_source_provenance_claims_fail_closed() -> Result<(), Box<dyn 
                 .is_err(),
             "GitHub assertion with malformed {claim} must fail closed"
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn repository_name_rules_are_case_insensitive_and_keep_event_boundaries()
+-> Result<(), Box<dyn std::error::Error>> {
+    for mut configured in [policy(), source_auth_policy()] {
+        let rule = &mut configured.repositories[0];
+        rule.owner_id.clear();
+        rule.repository_id.clear();
+        rule.repository = Some("APELOGIC-AI/STEWARD-RUN".to_owned());
+        rule.owner = None;
+        rule.events = Some(vec!["workflow_dispatch".to_owned()]);
+        configured.validate()?;
+        let schema = if configured.version == POLICY_VERSION {
+            "docs/policy-contract.schema.json"
+        } else {
+            "docs/policy-contract-v6.schema.json"
+        };
+        assert!(policy_schema_accepts(
+            schema,
+            &serde_json::to_value(&configured)?
+        )?);
+
+        let identity = configured.authorize(&claims())?;
+        assert_eq!(identity.repository, "227278099/1320906141");
+
+        let mut wrong_repository = claims();
+        wrong_repository.repository = "apelogic-ai/other".to_owned();
+        assert_eq!(
+            configured.authorize(&wrong_repository),
+            Err(PolicyError::Unauthorized)
+        );
+        let mut wrong_event = claims();
+        wrong_event.event_name = "push".to_owned();
+        assert_eq!(
+            configured.authorize(&wrong_event),
+            Err(PolicyError::Unauthorized)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn owner_name_rules_admit_only_that_verified_owner_and_listed_events()
+-> Result<(), Box<dyn std::error::Error>> {
+    for mut configured in [policy(), source_auth_policy()] {
+        let rule = &mut configured.repositories[0];
+        rule.owner_id.clear();
+        rule.repository_id.clear();
+        rule.repository = None;
+        rule.owner = Some("APELOGIC-AI".to_owned());
+        rule.events = Some(vec!["workflow_dispatch".to_owned()]);
+        if configured.version == POLICY_VERSION {
+            rule.subjects = Some(vec![
+                SUBJECT.to_owned(),
+                "repo:apelogic-ai/another-repository:ref:refs/heads/main".to_owned(),
+            ]);
+        }
+        configured.validate()?;
+        let schema = if configured.version == POLICY_VERSION {
+            "docs/policy-contract.schema.json"
+        } else {
+            "docs/policy-contract-v6.schema.json"
+        };
+        assert!(policy_schema_accepts(
+            schema,
+            &serde_json::to_value(&configured)?
+        )?);
+
+        let mut another_repository = claims();
+        another_repository.repository = "apelogic-ai/another-repository".to_owned();
+        another_repository.repository_id = "24681012".to_owned();
+        another_repository.sub =
+            "repo:apelogic-ai/another-repository:ref:refs/heads/main".to_owned();
+        another_repository.workflow_ref =
+            "apelogic-ai/another-repository/.github/workflows/roundtrip.yml@refs/heads/main"
+                .to_owned();
+        let identity = configured.authorize(&another_repository)?;
+        assert_eq!(identity.repository, "227278099/24681012");
+
+        let mut wrong_owner = another_repository.clone();
+        wrong_owner.repository = "other-org/another-repository".to_owned();
+        wrong_owner.repository_owner = "other-org".to_owned();
+        wrong_owner.repository_owner_id = "999".to_owned();
+        assert_eq!(
+            configured.authorize(&wrong_owner),
+            Err(PolicyError::Unauthorized)
+        );
+        let mut wrong_event = another_repository;
+        wrong_event.event_name = "push".to_owned();
+        assert_eq!(
+            configured.authorize(&wrong_event),
+            Err(PolicyError::Unauthorized)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn name_locators_are_exclusive_bounded_and_unambiguous() -> Result<(), Box<dyn std::error::Error>> {
+    let mut repository_rule = source_auth_policy();
+    repository_rule.repositories[0].owner_id.clear();
+    repository_rule.repositories[0].repository_id.clear();
+    repository_rule.repositories[0].repository = Some(REPOSITORY.to_owned());
+    repository_rule.repositories[0].events = Some(vec!["workflow_dispatch".to_owned()]);
+
+    let mut missing_events = repository_rule.clone();
+    missing_events.repositories[0].events = None;
+    assert!(missing_events.validate().is_err());
+    assert!(!policy_schema_accepts(
+        "docs/policy-contract-v6.schema.json",
+        &serde_json::to_value(&missing_events)?
+    )?);
+
+    let mut mixed = repository_rule.clone();
+    mixed.repositories[0].owner_id = "227278099".to_owned();
+    mixed.repositories[0].repository_id = "1320906141".to_owned();
+    assert!(mixed.validate().is_err());
+    assert!(!policy_schema_accepts(
+        "docs/policy-contract-v6.schema.json",
+        &serde_json::to_value(&mixed)?
+    )?);
+
+    let mut malformed = repository_rule.clone();
+    malformed.repositories[0].repository = Some("apelogic-ai".to_owned());
+    assert!(malformed.validate().is_err());
+
+    let mut ambiguous = repository_rule.clone();
+    let mut owner_rule = ambiguous.repositories[0].clone();
+    owner_rule.repository = None;
+    owner_rule.owner = Some("APELOGIC-AI".to_owned());
+    ambiguous.repositories.push(owner_rule);
+    assert!(ambiguous.validate().is_err());
+
+    let mut duplicate = repository_rule;
+    let mut same_repository = duplicate.repositories[0].clone();
+    same_repository.repository = Some("APELOGIC-AI/STEWARD-RUN".to_owned());
+    duplicate.repositories.push(same_repository);
+    assert!(duplicate.validate().is_err());
+
+    let mut mixed = source_auth_policy();
+    let mut named = mixed.repositories[0].clone();
+    named.owner_id.clear();
+    named.repository_id.clear();
+    named.repository = Some("apelogic-ai/another-repository".to_owned());
+    named.events = Some(vec!["workflow_dispatch".to_owned()]);
+    mixed.repositories.push(named);
+    mixed.validate()?;
+    assert!(policy_schema_accepts(
+        "docs/policy-contract-v6.schema.json",
+        &serde_json::to_value(&mixed)?
+    )?);
+    assert!(mixed.authorize(&claims()).is_ok());
+    let mut named_claims = claims();
+    named_claims.repository = "apelogic-ai/another-repository".to_owned();
+    named_claims.repository_id = "24681012".to_owned();
+    named_claims.sub = "repo:apelogic-ai/another-repository:ref:refs/heads/main".to_owned();
+    named_claims.workflow_ref =
+        "apelogic-ai/another-repository/.github/workflows/roundtrip.yml@refs/heads/main".to_owned();
+    assert!(mixed.authorize(&named_claims).is_ok());
+
+    let mut runtime_overlap = source_auth_policy();
+    let mut same_by_name = runtime_overlap.repositories[0].clone();
+    same_by_name.owner_id.clear();
+    same_by_name.repository_id.clear();
+    same_by_name.repository = Some(REPOSITORY.to_owned());
+    same_by_name.events = Some(vec!["workflow_dispatch".to_owned()]);
+    runtime_overlap.repositories.push(same_by_name);
+    runtime_overlap.validate()?;
+    assert_eq!(
+        runtime_overlap.authorize(&claims()),
+        Err(PolicyError::Unauthorized)
+    );
+    Ok(())
+}
+
+#[test]
+fn name_locator_schemas_and_runtime_reject_dot_components() -> Result<(), Box<dyn std::error::Error>>
+{
+    for (configured, schema, chart_definition) in [
+        (
+            policy(),
+            "docs/policy-contract.schema.json",
+            "githubPolicyV5",
+        ),
+        (
+            source_auth_policy(),
+            "docs/policy-contract-v6.schema.json",
+            "githubPolicyV6",
+        ),
+    ] {
+        for repository in ["./steward-run", "apelogic-ai/.."] {
+            let mut invalid = configured.clone();
+            let rule = &mut invalid.repositories[0];
+            rule.owner_id.clear();
+            rule.repository_id.clear();
+            rule.repository = Some(repository.to_owned());
+            rule.owner = None;
+            rule.events = Some(vec!["workflow_dispatch".to_owned()]);
+            let value = serde_json::to_value(&invalid)?;
+
+            assert!(invalid.validate().is_err());
+            assert!(!policy_schema_accepts(schema, &value)?);
+            assert!(!embedded_policy_schema_accepts(chart_definition, &value)?);
+        }
+
+        for owner in [".", ".."] {
+            let mut invalid = configured.clone();
+            let rule = &mut invalid.repositories[0];
+            rule.owner_id.clear();
+            rule.repository_id.clear();
+            rule.repository = None;
+            rule.owner = Some(owner.to_owned());
+            rule.events = Some(vec!["workflow_dispatch".to_owned()]);
+            let value = serde_json::to_value(&invalid)?;
+
+            assert!(invalid.validate().is_err());
+            assert!(!policy_schema_accepts(schema, &value)?);
+            assert!(!embedded_policy_schema_accepts(chart_definition, &value)?);
+        }
     }
     Ok(())
 }
@@ -604,6 +850,24 @@ async fn repository_name_cannot_substitute_for_a_mismatched_stable_id()
     assert!(
         verifier
             .verify(&signed_github_assertion(&mismatched, &encoding)?)
+            .await
+            .is_err()
+    );
+
+    let mut case_variant_owner = claims_with_source_provenance()?;
+    case_variant_owner["repository_owner"] = serde_json::json!("APELOGIC-AI");
+    assert!(
+        verifier
+            .verify(&signed_github_assertion(&case_variant_owner, &encoding)?)
+            .await
+            .is_ok()
+    );
+
+    let mut mismatched_owner = claims_with_source_provenance()?;
+    mismatched_owner["repository_owner"] = serde_json::json!("other-org");
+    assert!(
+        verifier
+            .verify(&signed_github_assertion(&mismatched_owner, &encoding)?)
             .await
             .is_err()
     );
@@ -2176,6 +2440,7 @@ async fn released_v5_fixture_preserves_authorization_v2_claims_and_replay()
     released_v5_claims.sub = "repo:example-org/example-repo:ref:refs/heads/main".to_owned();
     released_v5_claims.actor_id = "345678".to_owned();
     released_v5_claims.repository = "example-org/example-repo".to_owned();
+    released_v5_claims.repository_owner = "example-org".to_owned();
     released_v5_claims.repository_owner_id = "123456".to_owned();
     released_v5_claims.repository_id = "789012".to_owned();
     released_v5_claims.workflow_ref =

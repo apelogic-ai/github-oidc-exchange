@@ -151,8 +151,11 @@ The chart defaults to v5. Choose exactly one path.
 ### Preserve v5 and `steward-task-v2`
 
 Copy `docs/policy-contract.example.json`. Replace every example value with
-reviewed values. v5 requires exact subject, event, ref, numeric owner/repository
-IDs, and a verified numeric actor mapping.
+reviewed values. v5 requires exact subject, event, ref, one repository locator,
+and a verified numeric actor mapping. The locator may be the existing exact
+`owner_id` plus `repository_id` pair, a case-insensitive
+`repository: "owner/repo"`, or a case-insensitive `owner: "org"`. Name-based
+rules retain the required event boundary.
 
 ```sh
 umask 077
@@ -173,16 +176,29 @@ config:
 
 ### Opt in to v6 and `steward-task-v3`
 
-Copy `docs/policy-contract-v6.example.json`. The default v6 rule admits only
-the exact signed numeric owner/repository pair. To deliberately admit every
-repository under one immutable owner, retain its numeric `owner_id` and set
-`repository_id` to `"*"`. Do not combine that owner-wide rule with exact rules
-for the same owner. Omitted actors or selectors mean Identity does not choose
-which actors, branches, tags, pull requests, events, or workflow subjects may
-submit. Signed provenance is still checked and preserves the concrete
-repository ID. This wider trust boundary includes repositories created after
-the policy was deployed; use exact repository IDs unless that behavior is
-intended.
+Copy `docs/policy-contract-v6.example.json`. Each v6 entry uses exactly one
+locator: the existing numeric ID pair, a case-insensitive
+`repository: "owner/repo"`, or a case-insensitive `owner: "org"`. Both
+name-based forms require nonempty `events`. To deliberately admit every
+repository under one immutable numeric owner, retain its numeric `owner_id`
+and set `repository_id` to `"*"`. Do not combine either owner-wide form with
+an exact rule for the same known owner. Omitted actors or other selectors mean
+Identity does not choose which actors, branches, tags, pull requests, events,
+or workflow subjects may submit. Signed provenance is still checked and
+preserves the concrete repository ID. This wider trust boundary includes
+repositories created after the policy was deployed; use exact repository IDs
+unless that behavior is intended.
+
+For example, these name-based entries admit one repository and one different
+organization while retaining an event boundary:
+
+```json
+{"repository":"example-org/example-repo","events":["workflow_dispatch"]}
+```
+
+```json
+{"owner":"another-example-org","events":["workflow_dispatch"]}
+```
 
 For example, this v6 repository entry admits one immutable owner while keeping
 an exact event, branch, reusable-workflow reference, and reusable-workflow

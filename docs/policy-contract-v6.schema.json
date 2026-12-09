@@ -25,7 +25,6 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["owner_id", "repository_id"],
         "properties": {
           "owner_id": {"type": "string", "pattern": "^[1-9][0-9]{0,19}$"},
           "repository_id": {
@@ -34,12 +33,50 @@
               {"const": "*"}
             ]
           },
+          "repository": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$",
+            "not": {"pattern": "(^|/)(?:\\.|\\.\\.)(?:/|$)"}
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "not": {"enum": [".", ".."]}
+          },
           "subjects": {"$ref": "#/$defs/subjects"},
           "events": {"$ref": "#/$defs/nonEmptyUniqueStrings"},
           "refs": {"$ref": "#/$defs/nonEmptyUniqueStrings"},
           "job_workflow_refs": {"$ref": "#/$defs/workflowRefs"},
           "job_workflow_shas": {"$ref": "#/$defs/gitSha1s"}
         },
+        "oneOf": [
+          {
+            "required": ["owner_id", "repository_id"],
+            "not": {"anyOf": [{"required": ["repository"]}, {"required": ["owner"]}]}
+          },
+          {
+            "required": ["repository", "events"],
+            "not": {
+              "anyOf": [
+                {"required": ["owner_id"]},
+                {"required": ["repository_id"]},
+                {"required": ["owner"]}
+              ]
+            }
+          },
+          {
+            "required": ["owner", "events"],
+            "not": {
+              "anyOf": [
+                {"required": ["owner_id"]},
+                {"required": ["repository_id"]},
+                {"required": ["repository"]}
+              ]
+            }
+          }
+        ],
         "additionalProperties": false
       }
     },

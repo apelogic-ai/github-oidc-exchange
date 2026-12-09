@@ -37,6 +37,7 @@ pub struct GitHubClaims {
     pub actor_id: String,
     pub actor: String,
     pub repository: String,
+    pub repository_owner: String,
     pub repository_id: String,
     pub repository_owner_id: String,
     pub sha: String,
@@ -202,6 +203,7 @@ impl GitHubVerifier {
             || !numeric_identifier(&claims.actor_id)
             || !bounded_ascii(&claims.actor, 128)
             || !github_repository(&claims.repository)
+            || !github_slug(&claims.repository_owner)
             || !numeric_identifier(&claims.repository_id)
             || !numeric_identifier(&claims.repository_owner_id)
             || !git_sha1(&claims.sha)
@@ -520,7 +522,7 @@ fn bounded_ascii(value: &str, maximum: usize) -> bool {
     !value.is_empty() && value.len() <= maximum && value.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
-fn github_repository(value: &str) -> bool {
+pub(crate) fn github_repository(value: &str) -> bool {
     let mut components = value.split('/');
     let owner = components.next().unwrap_or_default();
     let repository = components.next().unwrap_or_default();
@@ -531,7 +533,7 @@ fn github_repository(value: &str) -> bool {
         && repository != ".."
 }
 
-fn github_slug(value: &str) -> bool {
+pub(crate) fn github_slug(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 100
         && value != "."
@@ -552,6 +554,9 @@ fn provenance_consistent(claims: &GitHubClaims) -> bool {
     let Some((owner, repository)) = claims.repository.split_once('/') else {
         return false;
     };
+    if !owner.eq_ignore_ascii_case(&claims.repository_owner) {
+        return false;
+    }
     let standard_prefix = format!("repo:{}:", claims.repository);
     let numeric_prefix = format!(
         "repo:{owner}@{}/{repository}@{}:",
@@ -667,6 +672,7 @@ mod tests {
             actor_id: "300001".to_owned(),
             actor: "alice".to_owned(),
             repository: "local-fixture/steward-run".to_owned(),
+            repository_owner: "local-fixture".to_owned(),
             repository_id: "200001".to_owned(),
             repository_owner_id: "100001".to_owned(),
             sha: "0123456789abcdef0123456789abcdef01234567".to_owned(),
@@ -867,6 +873,7 @@ mod tests {
             actor_id: "300001".to_owned(),
             actor: "alice".to_owned(),
             repository: "local-fixture/steward-run".to_owned(),
+            repository_owner: "local-fixture".to_owned(),
             repository_id: "200001".to_owned(),
             repository_owner_id: "100001".to_owned(),
             sha: "0123456789abcdef0123456789abcdef01234567".to_owned(),
