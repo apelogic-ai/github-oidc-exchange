@@ -688,7 +688,8 @@ fn owner_name_rules_admit_only_that_verified_owner_and_listed_events()
 }
 
 #[test]
-fn name_locators_are_exclusive_bounded_and_unambiguous() -> Result<(), Box<dyn std::error::Error>> {
+fn name_locators_require_one_bounded_locator_and_events() -> Result<(), Box<dyn std::error::Error>>
+{
     let mut repository_rule = source_auth_policy();
     repository_rule.repositories[0].owner_id.clear();
     repository_rule.repositories[0].repository_id.clear();
@@ -716,19 +717,6 @@ fn name_locators_are_exclusive_bounded_and_unambiguous() -> Result<(), Box<dyn s
     malformed.repositories[0].repository = Some("apelogic-ai".to_owned());
     assert!(malformed.validate().is_err());
 
-    let mut ambiguous = repository_rule.clone();
-    let mut owner_rule = ambiguous.repositories[0].clone();
-    owner_rule.repository = None;
-    owner_rule.owner = Some("APELOGIC-AI".to_owned());
-    ambiguous.repositories.push(owner_rule);
-    assert!(ambiguous.validate().is_err());
-
-    let mut duplicate = repository_rule;
-    let mut same_repository = duplicate.repositories[0].clone();
-    same_repository.repository = Some("APELOGIC-AI/STEWARD-RUN".to_owned());
-    duplicate.repositories.push(same_repository);
-    assert!(duplicate.validate().is_err());
-
     let mut mixed = source_auth_policy();
     let mut named = mixed.repositories[0].clone();
     named.owner_id.clear();
@@ -750,18 +738,110 @@ fn name_locators_are_exclusive_bounded_and_unambiguous() -> Result<(), Box<dyn s
         "apelogic-ai/another-repository/.github/workflows/roundtrip.yml@refs/heads/main".to_owned();
     assert!(mixed.authorize(&named_claims).is_ok());
 
-    let mut runtime_overlap = source_auth_policy();
-    let mut same_by_name = runtime_overlap.repositories[0].clone();
-    same_by_name.owner_id.clear();
-    same_by_name.repository_id.clear();
-    same_by_name.repository = Some(REPOSITORY.to_owned());
-    same_by_name.events = Some(vec!["workflow_dispatch".to_owned()]);
-    runtime_overlap.repositories.push(same_by_name);
-    runtime_overlap.validate()?;
-    assert_eq!(
-        runtime_overlap.authorize(&claims()),
-        Err(PolicyError::Unauthorized)
-    );
+    Ok(())
+}
+
+#[test]
+fn overlapping_repository_rules_authorize_when_any_rule_allows()
+-> Result<(), Box<dyn std::error::Error>> {
+    for (mut configured, schema, chart_definition) in [
+        (
+            policy(),
+            "docs/policy-contract.schema.json",
+            "githubPolicyV5",
+        ),
+        (
+            source_auth_policy(),
+            "docs/policy-contract-v6.schema.json",
+            "githubPolicyV6",
+        ),
+    ] {
+        configured.repositories[0].events = Some(vec!["workflow_dispatch".to_owned()]);
+        let mut same_by_name = configured.repositories[0].clone();
+        same_by_name.owner_id.clear();
+        same_by_name.repository_id.clear();
+        same_by_name.repository = Some("APELOGIC-AI/STEWARD-RUN".to_owned());
+        same_by_name.events = Some(vec!["push".to_owned()]);
+        configured.repositories.push(same_by_name);
+        configured.validate()?;
+        let value = serde_json::to_value(&configured)?;
+        assert!(policy_schema_accepts(schema, &value)?);
+        assert!(embedded_policy_schema_accepts(chart_definition, &value)?);
+
+        let identity = configured.authorize(&claims())?;
+        assert_eq!(identity.repository, "227278099/1320906141");
+        let mut push = claims();
+        push.event_name = "push".to_owned();
+        let identity = configured.authorize(&push)?;
+        assert_eq!(identity.repository, "227278099/1320906141");
+        let mut refused = claims();
+        refused.event_name = "pull_request".to_owned();
+        assert_eq!(
+            configured.authorize(&refused),
+            Err(PolicyError::Unauthorized)
+        );
+
+        let mut mixed_selectors = configured.clone();
+        mixed_selectors.repositories[0].subjects =
+            Some(vec!["repo:unused/example:ref:refs/heads/main".to_owned()]);
+        assert_eq!(
+            mixed_selectors.authorize(&claims()),
+            Err(PolicyError::Unauthorized),
+            "selectors from overlapping rules must not combine"
+        );
+
+        let mut duplicate = configured.clone();
+        duplicate
+            .repositories
+            .push(duplicate.repositories[0].clone());
+        duplicate.validate()?;
+        let value = serde_json::to_value(&duplicate)?;
+        assert!(policy_schema_accepts(schema, &value)?);
+        assert!(embedded_policy_schema_accepts(chart_definition, &value)?);
+        assert!(duplicate.authorize(&claims()).is_ok());
+
+        let mut owner_overlap = if configured.version == POLICY_VERSION {
+            policy()
+        } else {
+            source_auth_policy()
+        };
+        let exact = &mut owner_overlap.repositories[0];
+        exact.owner_id.clear();
+        exact.repository_id.clear();
+        exact.repository = Some(REPOSITORY.to_owned());
+        exact.events = Some(vec!["workflow_dispatch".to_owned()]);
+        if let Some(subjects) = exact.subjects.as_mut() {
+            subjects.push("repo:apelogic-ai/another-repository:ref:refs/heads/main".to_owned());
+        }
+        let mut owner = exact.clone();
+        owner.repository = None;
+        owner.owner = Some("APELOGIC-AI".to_owned());
+        owner.events = Some(vec!["push".to_owned()]);
+        owner_overlap.repositories.push(owner);
+        owner_overlap.validate()?;
+        let value = serde_json::to_value(&owner_overlap)?;
+        assert!(policy_schema_accepts(schema, &value)?);
+        assert!(embedded_policy_schema_accepts(chart_definition, &value)?);
+        assert!(owner_overlap.authorize(&claims()).is_ok());
+
+        let mut another_repository = claims();
+        another_repository.repository = "apelogic-ai/another-repository".to_owned();
+        another_repository.repository_id = "24681012".to_owned();
+        another_repository.sub =
+            "repo:apelogic-ai/another-repository:ref:refs/heads/main".to_owned();
+        another_repository.workflow_ref =
+            "apelogic-ai/another-repository/.github/workflows/roundtrip.yml@refs/heads/main"
+                .to_owned();
+        another_repository.event_name = "push".to_owned();
+        assert!(owner_overlap.authorize(&another_repository).is_ok());
+        another_repository.repository = "other-org/another-repository".to_owned();
+        another_repository.repository_owner = "other-org".to_owned();
+        another_repository.repository_owner_id = "999".to_owned();
+        assert_eq!(
+            owner_overlap.authorize(&another_repository),
+            Err(PolicyError::Unauthorized)
+        );
+    }
     Ok(())
 }
 
@@ -1302,31 +1382,6 @@ fn policy_is_default_deny_and_emits_only_ratified_groups() -> Result<(), Box<dyn
 }
 
 #[test]
-fn duplicate_rules_fail_validation_and_overlapping_rules_fail_authorization()
--> Result<(), Box<dyn std::error::Error>> {
-    let mut duplicate = policy();
-    duplicate
-        .repositories
-        .push(duplicate.repositories[0].clone());
-    assert!(duplicate.validate().is_err());
-
-    let mut ambiguous = policy();
-    let mut overlapping = ambiguous.repositories[0].clone();
-    overlapping
-        .subjects
-        .as_mut()
-        .ok_or("v5 subjects must be configured")?
-        .push("repo:unused/example:ref:refs/heads/main".to_owned());
-    ambiguous.repositories.push(overlapping);
-    ambiguous.validate()?;
-    assert_eq!(
-        ambiguous.authorize(&claims()),
-        Err(PolicyError::Unauthorized)
-    );
-    Ok(())
-}
-
-#[test]
 fn standard_github_subject_is_bound_to_separate_immutable_ids()
 -> Result<(), Box<dyn std::error::Error>> {
     let subject = "repo:apelogic-ai/steward-run:ref:refs/heads/main";
@@ -1706,11 +1761,6 @@ fn source_auth_policy_enforces_every_configured_compatibility_selector()
         );
     }
 
-    let mut duplicate = source_auth_policy();
-    duplicate
-        .repositories
-        .push(duplicate.repositories[0].clone());
-    assert!(duplicate.validate().is_err());
     Ok(())
 }
 
@@ -1783,7 +1833,15 @@ fn source_auth_owner_scope_is_explicit_bounded_and_preserves_concrete_repository
     let mut exact = overlap.repositories[0].clone();
     exact.repository_id = "24681012".to_owned();
     overlap.repositories.push(exact);
-    assert!(overlap.validate().is_err());
+    overlap.validate()?;
+    let value = serde_json::to_value(&overlap)?;
+    assert!(policy_schema_accepts(
+        "docs/policy-contract-v6.schema.json",
+        &value
+    )?);
+    assert!(embedded_policy_schema_accepts("githubPolicyV6", &value)?);
+    let identity = overlap.authorize(&admitted)?;
+    assert_eq!(identity.repository, "227278099/24681012");
 
     let mut wildcard_owner = owner_policy.clone();
     wildcard_owner.repositories[0].owner_id = "*".to_owned();

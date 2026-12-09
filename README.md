@@ -53,15 +53,15 @@ Both policies accept an exact immutable numeric ID pair or a case-insensitive
 `repository: "owner/repo"` locator. They also accept a case-insensitive
 `owner: "org"` locator for every repository whose verified GitHub
 `repository_owner` claim names that owner. Name-based rules require a nonempty
-`events` selector. A rule contains exactly one locator, and exact repository
-names cannot overlap an owner-name rule for the same owner.
+`events` selector. A rule contains exactly one locator. Multiple rules may
+overlap; a request is authorized when any matching rule passes all its selectors.
 
 Policy v6 may also set `repository_id` to `"*"` for one numeric `owner_id`. That
 explicit rule admits repositories owned by that immutable owner while still
 enforcing every configured subject, event, ref, reusable-workflow ref, and
 reusable-workflow SHA selector. Per-repository numeric IDs remain the default,
-owner-wide and exact rules cannot overlap for one owner, and issued provenance
-always records the concrete repository ID.
+overlapping owner-wide and exact rules are allowed, and issued provenance always
+records the concrete repository ID.
 
 The v3 token keeps the stable subject
 `github-actions:actor:<positive canonical numeric actor ID>`. The required

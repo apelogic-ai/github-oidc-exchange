@@ -226,9 +226,9 @@ case-insensitive `owner: "org"`. Name-based entries require nonempty `events`.
 Policy v6 also supports an explicit numeric owner-wide `repository_id: "*"`
 rule. Per-repository rules remain the default. `subjects`, `events`, `refs`,
 `job_workflow_refs`, and `job_workflow_shas` are independent optional exact
-selectors. Owner-wide and exact repository rules cannot coexist for the same
-owner. Regardless of rule scope, provenance records the concrete signed
-`repository_id`.
+selectors. Rules may overlap; authorization succeeds when any matching rule
+passes all its configured selectors. Regardless of rule scope, provenance
+records the concrete signed `repository_id`.
 Deploy a release containing name-based locator support before adding
 `repository` or `owner` fields to a policy ConfigMap. Older releases reject
 those fields as unknown instead of widening access.

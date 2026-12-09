@@ -31,7 +31,6 @@
     "repositories": {
       "type": "array",
       "minItems": 1,
-      "uniqueItems": true,
       "items": {"$ref": "#/$defs/repository"}
     },
     "actors": {

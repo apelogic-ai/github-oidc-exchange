@@ -48,9 +48,10 @@ helm upgrade --install "$IDENTITY_RELEASE" charts/github-oidc-exchange \
 To opt into owner-wide admission, create a separately reviewed v6 policy rule
 with the exact numeric `owner_id` and `repository_id: "*"`. Retain any desired
 `subjects`, `events`, `refs`, `job_workflow_refs`, or `job_workflow_shas`.
-Do not add an exact repository rule for the same owner. Advance
-`rolloutRevisions.githubPolicy` and verify a new repository is accepted only
-under the intended selectors; confirm its concrete ID in source provenance.
+Exact rules for the same owner may remain: current releases authorize when any
+matching rule passes all its selectors. Advance `rolloutRevisions.githubPolicy`
+and verify a new repository is accepted only under the intended selectors;
+confirm its concrete ID in source provenance.
 
 If workload exchange was newly enabled or its RSA JWKS changed, follow the
 [pairing guide](steward-openshell-workload-pairing.md) and restart OpenShell
