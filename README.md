@@ -1,6 +1,6 @@
 # github-oidc-exchange
 
-`github-oidc-exchange` 0.7.7 is an MIT-licensed, fork-installable Kubernetes
+`github-oidc-exchange` 0.7.8 is an MIT-licensed, fork-installable Kubernetes
 identity service. It verifies short-lived GitHub Actions OIDC assertions and
 issues two-minute ES256 tokens for Steward. An optional internal workload
 profile uses Kubernetes TokenReview and policy-selected bindings to issue
@@ -20,28 +20,28 @@ requirements.
 The signed OCI Helm chart is also listed on
 [Artifact Hub](https://artifacthub.io/packages/helm/github-oidc-exchange/github-oidc-exchange).
 
-Release 0.7.7 supports two GitHub policy/token paths:
+Release 0.7.8 supports two GitHub policy/token paths:
 
 | Policy | Activation | Identity decision | Issued contract |
 | --- | --- | --- | --- |
 | `github-oidc-exchange.apelogic.io/v5` | Default and upgrade-safe | Exact subject, event, ref, and mapped numeric actor, plus one repository locator | `steward-task-v2`, unchanged |
 | `github-oidc-exchange.apelogic.io/v6` | Explicit opt-in | One repository locator plus only the optional selectors that are present | `steward-task-v3` |
 
-The chart defaults to v5. Upgrading the 0.7.7 application while retaining the
+The chart defaults to v5. Upgrading the 0.7.8 application while retaining the
 existing v5 ConfigMap therefore preserves the v5 authorization decisions and
 v2 token shape. Activating v6 requires `config.policyContract`,
 `config.policyConfigMapName`, and `rolloutRevisions.githubPolicy` to select and
 roll out a separately created v6 policy object. Never rewrite or delete the v5
 object during activation. Rollback after v6 activation switches the
 application/chart revision and policy reference back together. See the
-[0.7.7 upgrade guide](docs/upgrade-v0.7.7.md).
+[0.7.8 upgrade guide](docs/upgrade-v0.7.8.md).
 
 In v6, repository `subjects`, `events`, and `refs` are independent optional
 compatibility selectors. `actors`, `allowed_email_domains`, and
 `acting_group_prefix` form one optional all-or-none compatibility bundle so
 Identity can emit either no legacy identity claims or a complete validated v2
 identity. When that bundle is absent, any positive canonical numeric actor
-from the admitted numeric repository is authenticated. When subjects, events,
+from the admitted repository is authenticated. When subjects, events,
 or refs are absent, Identity does not decide which branches, tags, pull
 requests, workflow subjects, events, or actors may submit a run. Those signed
 values remain validated source provenance. Steward remains responsible for
@@ -77,7 +77,7 @@ provenance.
 
 | Surface | Current status |
 | --- | --- |
-| Application and OCI Helm chart | `0.7.7` together; Kubernetes >=1.32; `linux/amd64` and `linux/arm64`. |
+| Application and OCI Helm chart | `0.7.8` together; Kubernetes >=1.32; `linux/amd64` and `linux/arm64`. |
 | GitHub input | GitHub RS256 assertion; exact configured input audience; configured ID, repository-name, or owner-name boundary; short freshness; replay protection; internally consistent signed name and numeric provenance. |
 | GitHub output | ES256; `aud=["steward-task-api"]`; 120-second TTL; `steward-task-v2` for v5 or `steward-task-v3` for v6. |
 | Generic OIDC exchange | Off by default; exact HTTPS issuer, audience, and claim bindings; RS256 source assertions; ES256 pure-service `steward-task-v2` output. Jenkins uses OIDC, never an API key. |
