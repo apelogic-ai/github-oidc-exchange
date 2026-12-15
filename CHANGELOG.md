@@ -9,6 +9,14 @@ signatures, and public-registry attestations.
 
 ## [Unreleased]
 
+### Added
+
+- Dependencies are scanned with the shared security scan (cargo deny on `Cargo.lock`): one issue per advisory,
+  labelled `security` and `severity:*`, kept current on `main` and planned on pull requests.
+- A security fix flow (`.hypershell/flows/cve-fix.yaml`) works those issues with the smallest dependency change and
+  opens a pull request. When only a code change can fix an advisory, it explains why on the issue, labels it
+  `needs-code-change`, and ends escalated for a person, and the next run moves on to another advisory.
+
 ## [0.7.9] - 2026-12-08
 
 ### Fixed
