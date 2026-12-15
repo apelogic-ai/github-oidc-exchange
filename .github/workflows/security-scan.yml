@@ -1,0 +1,54 @@
+name: Security scan
+
+# Scans Cargo.lock (cargo deny; the repository has no deny.toml, so nothing is ignored) with the shared workflow
+# in apelogic-ai/steward-run, which keeps one issue per advisory and package, labelled `security` and `severity:*`;
+# the security fix flow (.hypershell/flows/cve-fix.yaml) works those issues. The plan job runs for pull requests and
+# any ref but main with a read-only token and only prints the plan; the sync job, the only one that can write
+# issues, runs only on main (push, the hourly schedule, or a manual run). Both run only in this repository: mirrors
+# and forks that copy its workflows don't scan or open issues. Pass the same steward-run commit in `uses:` and
+# `scan-ref`.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "27 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Runs that change issues never overlap, so a push and the schedule can't both open the same issue.
+concurrency:
+  group: security-scan-${{ github.event_name == 'pull_request' && github.ref || 'sync' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: security scan / plan
+    if: >-
+      github.repository == 'apelogic-ai/github-oidc-exchange'
+      && (github.ref != 'refs/heads/main' || github.event_name == 'pull_request')
+    permissions:
+      contents: read
+    uses: apelogic-ai/steward-run/.github/workflows/security-scan.yml@d89a54939c82f6a9939637639f96bb0bb786cd65
+    with:
+      repository: apelogic-ai/github-oidc-exchange
+      mode: plan
+      scan-ref: d89a54939c82f6a9939637639f96bb0bb786cd65
+      cargo-manifests: Cargo.toml
+
+  sync:
+    name: security scan / sync issues
+    if: >-
+      github.repository == 'apelogic-ai/github-oidc-exchange'
+      && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      issues: write
+    uses: apelogic-ai/steward-run/.github/workflows/security-scan.yml@d89a54939c82f6a9939637639f96bb0bb786cd65
+    with:
+      repository: apelogic-ai/github-oidc-exchange
+      mode: sync
+      scan-ref: d89a54939c82f6a9939637639f96bb0bb786cd65
+      cargo-manifests: Cargo.toml
