@@ -15,7 +15,9 @@ signatures, and public-registry attestations.
   labelled `security` and `severity:*`, kept current on `main` and planned on pull requests.
 - A security fix flow (`.hypershell/flows/cve-fix.yaml`) works those issues with the smallest dependency change and
   opens a pull request. When only a code change can fix an advisory, it explains why on the issue, labels it
-  `needs-code-change`, and ends escalated for a person, and the next run moves on to another advisory.
+  `needs-code-change`, and ends escalated for a person, and the next run moves on to another advisory. Before the
+  fix step it checks the chosen advisory: the run ends quietly when an open pull request or the default branch already
+  has the fixed version in every affected lockfile.
 
 ## [0.7.9] - 2026-12-08
 
