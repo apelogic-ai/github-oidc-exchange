@@ -19,6 +19,18 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      # Docker Hub refuses hosted runners: the daemon (buildx builder image, docker run, Kind node image) and
+      # buildkit (Dockerfile base images) pull Docker Hub images through Google's public mirror. References and
+      # digests are unchanged.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          set -euo pipefail
+          config=/etc/docker/daemon.json
+          if sudo test -s "$config"; then current="$(sudo cat "$config")"; else current='{}'; fi
+          printf '%s' "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$config.new" >/dev/null
+          sudo mv "$config.new" "$config"
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -qF '"https://mirror.gcr.io/"'
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt
       - name: Validate runtime smoke contract
@@ -63,6 +75,10 @@ jobs:
           grep -q 'verbs: \["create"\]' /tmp/workload.yaml
           ! grep -q 'path: /v1/workload/exchange' /tmp/workload.yaml
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - name: Build release image locally
         run: docker buildx build --platform linux/amd64 --load --tag github-oidc-exchange:ci .
       - name: Smoke final release image
@@ -81,7 +97,23 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      # Docker Hub refuses hosted runners: the daemon (buildx builder image, docker run, Kind node image) and
+      # buildkit (Dockerfile base images) pull Docker Hub images through Google's public mirror. References and
+      # digests are unchanged.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          set -euo pipefail
+          config=/etc/docker/daemon.json
+          if sudo test -s "$config"; then current="$(sudo cat "$config")"; else current='{}'; fi
+          printf '%s' "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$config.new" >/dev/null
+          sudo mv "$config.new" "$config"
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -qF '"https://mirror.gcr.io/"'
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - name: Build and smoke native arm64 release image
         run: |
           docker buildx build --platform linux/arm64 --load --tag github-oidc-exchange:ci-arm64 .
@@ -94,6 +126,18 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      # Docker Hub refuses hosted runners: the daemon (buildx builder image, docker run, Kind node image) and
+      # buildkit (Dockerfile base images) pull Docker Hub images through Google's public mirror. References and
+      # digests are unchanged.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          set -euo pipefail
+          config=/etc/docker/daemon.json
+          if sudo test -s "$config"; then current="$(sudo cat "$config")"; else current='{}'; fi
+          printf '%s' "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$config.new" >/dev/null
+          sudo mv "$config.new" "$config"
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -qF '"https://mirror.gcr.io/"'
       - name: Install pinned Kind
         run: go install sigs.k8s.io/kind@v0.33.0
       - name: Verify Kubernetes Lease replay semantics against Kind
